@@ -11,6 +11,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The air bubble meter flickering whenever you were in anything other than green air. The client always predicted vanilla breathing (a free refill every tick) for its own player and was then corrected by each server update; it now applies the same air quality rules as the server
+- Drowned attacks no longer remove air from targets with Water Breathing or Conduit Power. The lost air could not refill underwater while the effect was active, so repeated hits emptied the meter and caused drowning damage despite the effect
+- After respawning, the client could keep using the air quality from before death until the air around the player changed
+
+## [1.0.9] - 2026-11-16
+
+### Fixed
+
+- The orange Safety Lantern's item icon (inventory and in hand) still used the old texture in 1.0.8; only the placed block had been updated. It now uses Hudzy's orange texture as well
+
+### Credits
+
+- Thanks to **Hudzy** for the orange Safety Lantern block and item textures, and for reporting the air-provider bug fixed in 1.0.8 and testing the fix
+
+## [1.0.8] - 2026-11-16
+
+### Changed
+
+- New orange Safety Lantern block texture, made by Hudzy
+
+### Fixed
+
 - Air-provider blocks (including blocks added to the `*_air_providers` tags) having no effect in areas where Safety Lanterns had been placed on 1.0.7 or earlier. Those versions saved every Safety Lantern as an air provider of whatever colour it was showing, so a green lantern in the Overworld projected green air that beat every other provider nearby. Lanterns are no longer providers, but the saved entries were never removed; they are now cleaned up when a chunk loads and whenever the block at that position changes
 - Air-bubble chunk scanning and Safety Lantern refreshes were tracked by chunk position only, so chunks at the same coordinates in different dimensions could be mixed up (a scan or lantern refresh queued for one dimension being consumed by another). They are now tracked per dimension
 

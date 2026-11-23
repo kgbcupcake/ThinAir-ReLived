@@ -90,6 +90,15 @@ public class ThinAirForgeEvents {
     }
 
     @SubscribeEvent
+    public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        // The respawned player starts over with the default air quality, which is not sent again
+        // unless it changes; resync so the client does not keep predicting with its pre-death value.
+        if (event.getEntity() instanceof ServerPlayer player) {
+            PlayerAirQuality.syncToClients(player, PlayerAirQuality.get(player));
+        }
+    }
+
+    @SubscribeEvent
     public static void onStartTracking(PlayerEvent.StartTracking event) {
         if (event.getTarget() instanceof ServerPlayer tracked
                 && event.getEntity() instanceof ServerPlayer tracker) {

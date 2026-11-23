@@ -248,7 +248,8 @@ public enum AirQualityLevel implements StringRepresentable {
             java.util.List<ItemStack> backtanks = com.simibubi.create.content.equipment.armor.BacktankUtil
                     .getAllWithAir(entity);
             if (!backtanks.isEmpty()) {
-                if (entity.level().getGameTime() % 20 == 0) {
+                // Only the server drains the tank; the client just needs to know it protects.
+                if (!entity.level().isClientSide() && entity.level().getGameTime() % 20 == 0) {
                     com.simibubi.create.content.equipment.armor.BacktankUtil
                             .consumeAir(entity, backtanks.getFirst(), 1);
                 }
