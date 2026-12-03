@@ -7,7 +7,24 @@ This fork is maintained separately from [fuzs's original mod](https://github.com
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.12] - Unreleased
+
+### Fixed
+
+- Sealed Create Deep Seas compartments with a working oxygen diffuser had orange air instead of green. The diffuser check looked up chunks with world coordinates where the submarine's plot expects local ones, so it never found the diffuser ([#18](https://github.com/kgbcupcake/ThinAir-ReLived/issues/18))
+
+## [1.11] - 2026-11-28
+
+### Fixed
+
+- Severe server lag (TPS dropping to around 10) in areas with frequent block changes, most noticeable with Create Deep Seas installed. Every block change made the Safety Lantern refresh read every block in the chunk; it now only looks inside chunk sections that actually contain a Safety Lantern. The scan for air-provider blocks when a chunk loads skips empty sections the same way
+- Lighting a nether portal recorded every portal block at the position of the last one, so its green air bubble was centred on one corner of the portal instead of extending from each block. Each block is now tracked at its own position
+
+### Changed
+
+- Checking the air quality around an entity no longer copies each nearby chunk's list of air providers on every check, reducing the per-tick cost of breathing entities
+
+## [1.10] - 2026-11-24
 
 ### Fixed
 
@@ -193,7 +210,8 @@ First release of the NeoForge 1.21.1 port by [Marie (kgbcupcake)](https://github
 
 - Bundled compatibility layers for Create and other mods (compatibility remains optional and separate, matching port goals)
 
-[Unreleased]: https://github.com/kgbcupcake/ThinAir-ReLived/compare/v1.0.7...HEAD
+[1.11]: https://github.com/kgbcupcake/ThinAir-ReLived/compare/v1.10...v1.11
+[1.10]: https://github.com/kgbcupcake/ThinAir-ReLived/compare/v1.0.7...v1.10
 [1.0.7]: https://github.com/kgbcupcake/ThinAir-ReLived/compare/v1.0.6...v1.0.7
 [1.0.6]: https://github.com/kgbcupcake/ThinAir-ReLived/compare/v1.0.4...v1.0.6
 [1.0.4]: https://github.com/kgbcupcake/ThinAir-ReLived/compare/v1.0.3...v1.0.4

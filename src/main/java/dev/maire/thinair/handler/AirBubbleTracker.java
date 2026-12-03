@@ -12,6 +12,7 @@ import dev.maire.thinair.init.ModCapabilities;
 import dev.maire.thinair.network.ClientboundChunkAirQualityPacket;
 import dev.maire.thinair.world.level.block.SafetyLanternBlock;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -20,6 +21,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -32,10 +34,16 @@ import java.util.ListIterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 public class AirBubbleTracker {
     // Chunk positions repeat across dimensions, so all scanning state is kept per dimension.
     private static final Map<ResourceKey<Level>, LevelState> LEVEL_STATES = new ConcurrentHashMap<>();
+
+    private static final Predicate<BlockState> IS_SAFETY_LANTERN =
+            blockState -> blockState.getBlock() instanceof SafetyLanternBlock;
+    private static final Predicate<BlockState> PROVIDES_AIR =
+            blockState -> AirQualityLevel.getAirQualityFromBlock(blockState) != null;
 
     private static final class LevelState {
         final Set<ChunkPos> chunksToScan = Collections.synchronizedSet(Sets.newHashSet());
@@ -50,6 +58,9 @@ public class AirBubbleTracker {
 
     public static void onBlockStateChange(ServerLevel level, BlockPos pos, BlockState oldBlockState, BlockState newBlockState) {
         if (!level.getServer().isSameThread()) return;
+        // Callers may pass a mutable position they keep reusing (lighting a nether portal does, for
+        // every portal block). It is stored as a map key and sent in packets below, so take a copy.
+        pos = pos.immutable();
         ChunkPos chunkPos = new ChunkPos(pos);
         LevelChunk chunk = level.getChunkSource().getChunkNow(chunkPos.x, chunkPos.z);
         AirQualityLevel newAirQuality = AirQualityLevel.getAirQualityFromBlock(newBlockState);
@@ -215,27 +226,35 @@ public class AirBubbleTracker {
         if (chunk == null) {
             return;
         }
-        int minX = chunkPos.getMinBlockX();
-        int minZ = chunkPos.getMinBlockZ();
-        int maxX = chunkPos.getMaxBlockX();
-        int maxZ = chunkPos.getMaxBlockZ();
-        int minY = chunk.getMinBuildHeight();
-        int maxY = chunk.getMaxBuildHeight();
-        for (int x = minX; x <= maxX; x++) {
-            for (int z = minZ; z <= maxZ; z++) {
-                for (int y = minY; y < maxY; y++) {
-                    BlockPos blockPos = new BlockPos(x, y, z);
-                    BlockState blockState = chunk.getBlockState(blockPos);
-                    if (!(blockState.getBlock() instanceof SafetyLanternBlock)) {
-                        continue;
-                    }
-                    if (blockState.getValue(SafetyLanternBlock.LOCKED)) {
-                        continue;
-                    }
-                    AirQualityLevel ambient = AirQualityHelper.INSTANCE.getAirQualityAtLocation(
-                            level, Vec3.atCenterOf(blockPos), blockPos);
-                    if (blockState.getValue(SafetyLanternBlock.AIR_QUALITY) != ambient) {
-                        level.setBlockAndUpdate(blockPos, blockState.setValue(SafetyLanternBlock.AIR_QUALITY, ambient));
+        // Any block change marks its chunk dirty, so this runs constantly. Only look inside sections
+        // whose palette contains a Safety Lantern, and read from the section directly: going through
+        // LevelChunk#getBlockState for every block of the chunk is far too slow, even more so when
+        // other mods hook that method.
+        LevelChunkSection[] sections = chunk.getSections();
+        for (int sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
+            LevelChunkSection section = sections[sectionIndex];
+            if (section == null || section.hasOnlyAir() || !section.maybeHas(IS_SAFETY_LANTERN)) {
+                continue;
+            }
+            int minX = chunkPos.getMinBlockX();
+            int minY = SectionPos.sectionToBlockCoord(chunk.getSectionYFromSectionIndex(sectionIndex));
+            int minZ = chunkPos.getMinBlockZ();
+            for (int dy = 0; dy < 16; dy++) {
+                for (int dz = 0; dz < 16; dz++) {
+                    for (int dx = 0; dx < 16; dx++) {
+                        BlockState blockState = section.getBlockState(dx, dy, dz);
+                        if (!(blockState.getBlock() instanceof SafetyLanternBlock)) {
+                            continue;
+                        }
+                        if (blockState.getValue(SafetyLanternBlock.LOCKED)) {
+                            continue;
+                        }
+                        BlockPos blockPos = new BlockPos(minX + dx, minY + dy, minZ + dz);
+                        AirQualityLevel ambient = AirQualityHelper.INSTANCE.getAirQualityAtLocation(
+                                level, Vec3.atCenterOf(blockPos), blockPos);
+                        if (blockState.getValue(SafetyLanternBlock.AIR_QUALITY) != ambient) {
+                            level.setBlockAndUpdate(blockPos, blockState.setValue(SafetyLanternBlock.AIR_QUALITY, ambient));
+                        }
                     }
                 }
             }
@@ -259,12 +278,25 @@ public class AirBubbleTracker {
         int startY = startingPosition.getY();
         int startZ = startingPosition.getZ() - minZ;
         int iterations = 0;
+        // Sections whose palette holds no air-providing block cannot contribute anything; skip them
+        // instead of reading every block.
+        LevelChunkSection[] sections = chunk.getSections();
+        boolean[] relevantSections = new boolean[sections.length];
+        for (int i = 0; i < sections.length; i++) {
+            LevelChunkSection section = sections[i];
+            relevantSections[i] = section != null && !section.hasOnlyAir() && section.maybeHas(PROVIDES_AIR);
+        }
         for (int dx = startX; dx < 16; dx++, startX = 0) {
             for (int dz = startZ; dz < 16; dz++, startZ = 0) {
                 int posX = minX + dx;
                 int posZ = minZ + dz;
                 int maxY = chunk.getLevel().getHeight(Heightmap.Types.WORLD_SURFACE, posX, posZ);
                 for (int posY = startY; posY < maxY; posY++, startY = minY, iterations++) {
+                    if (!relevantSections[chunk.getSectionIndex(posY)]) {
+                        // Jump to the top block of this section; the loop increment moves on to the next one.
+                        posY |= 15;
+                        continue;
+                    }
                     BlockPos blockPos = new BlockPos(posX, posY, posZ);
                     if (iterations >= 98304) {
                         return blockPos;

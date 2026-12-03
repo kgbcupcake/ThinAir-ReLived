@@ -6,9 +6,7 @@ import com.maxenonyme.createsubmarine.submarine.compartment.CompartmentTracker;
 import dev.maire.thinair.api.AirQualityLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.chunk.LevelChunk;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 
@@ -74,11 +72,9 @@ public final class DeepSeasAirIntegration {
 
     private static boolean hasPoweredOxygenDiffuser(SubLevel subLevel, Iterable<BlockPos> positions) {
         for (BlockPos position : positions) {
-            LevelChunk chunk = subLevel.getPlot().getChunk(new ChunkPos(position));
-            if (chunk == null) {
-                continue;
-            }
-            BlockEntity blockEntity = chunk.getBlockEntity(position);
+            // Compartment positions are absolute; plot.getChunk() expects plot-local
+            // chunk coords and returned null for every position (issue #18).
+            BlockEntity blockEntity = subLevel.getLevel().getBlockEntity(position);
             if (blockEntity instanceof OxygeneDiffuserBlockEntity diffuser
                     && diffuser.oxygenTank.getFluidAmount() > 0
                     && subLevel.getLevel().hasNeighborSignal(position)) {

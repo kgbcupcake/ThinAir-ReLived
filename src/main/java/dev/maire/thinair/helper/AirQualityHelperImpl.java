@@ -69,7 +69,9 @@ public class AirQualityHelperImpl implements AirQualityHelper {
                 if (capability == null) {
                     continue;
                 }
-                for (Map.Entry<BlockPos, AirQualityLevel> entry : capability.getAirBubblePositionsView().entrySet()) {
+                // Read the live map: this runs for every breathing entity each tick, and the map is only
+                // ever changed on this same thread, so copying it here (as the view does) is pure overhead.
+                for (Map.Entry<BlockPos, AirQualityLevel> entry : capability.getAirBubblePositions().entrySet()) {
                     BlockPos bubblePos = entry.getKey();
                     if (bubblePos.equals(excludedBlockPos)) {
                         continue;
