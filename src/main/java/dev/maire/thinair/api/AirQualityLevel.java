@@ -3,7 +3,6 @@ package dev.maire.thinair.api;
 import dev.maire.thinair.ThinAir;
 import dev.maire.thinair.config.ThinAirConfig;
 import dev.maire.thinair.init.ModRegistry;
-import dev.maire.thinair.world.level.block.SafetyLanternBlock;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.StringRepresentable;
@@ -154,6 +153,12 @@ public enum AirQualityLevel implements StringRepresentable {
         return this.isProtected(entity) ? 0 : this.getAirAmount(entity);
     }
 
+    /**
+     * Respirators don't just suppress air loss - they actively refill the bubble meter while worn in
+     * non-RED air, at the cost of durability proportional to the bubbles actually restored. This keeps
+     * a respirator put back on at low air from being a free full refill: the durability cost scales with
+     * how much air it actually hands back, not with how long it happened to be worn.
+     */
     public int getRefillAirAmountFromBreathingEquipment(LivingEntity entity, int refillAirAmount) {
         if (this.breathingEquipment == null
                 || this == RED
@@ -163,14 +168,7 @@ public enum AirQualityLevel implements StringRepresentable {
         }
 
         ItemStack itemStack = this.findEquippedBreathingEquipment(entity);
-        if (itemStack.isEmpty()) {
-            return 0;
-        }
-
-        if (refillAirAmount <= 0 && this == RED) {
-            refillAirAmount = 4;
-        }
-        if (refillAirAmount <= 0) {
+        if (itemStack.isEmpty() || refillAirAmount <= 0) {
             return 0;
         }
 
@@ -193,9 +191,9 @@ public enum AirQualityLevel implements StringRepresentable {
     }
 
     boolean isProtected(LivingEntity entity) {
-        return MobEffectUtil.hasWaterBreathing(entity) 
-                || entity.isUsingItem() && entity.getUseItem().is(ModRegistry.AIR_REFILLER_ITEM_TAG) 
-                || (this != RED && this.isProtectedViaBreathingEquipment(entity));
+        return MobEffectUtil.hasWaterBreathing(entity) || entity.isUsingItem() && entity.getUseItem()
+                .is(ModRegistry.AIR_REFILLER_ITEM_TAG) || this.isProtectedViaBreathingEquipment(entity)
+                || this.isProtectedViaBacktank(entity);
     }
 
     int getAirAmount(LivingEntity entity) {
@@ -235,17 +233,23 @@ public enum AirQualityLevel implements StringRepresentable {
         if (this == RED || this.breathingEquipment == null) {
             return false;
         }
-        if (this.breathingEquipment != null) {
-            ItemStack itemStack = this.findEquippedBreathingEquipment(entity);
-            if (!itemStack.isEmpty()) {
-                return true;
-            }
+        return !this.findEquippedBreathingEquipment(entity).isEmpty();
+    }
+
+    /**
+     * Unlike respirators, Create's diving helmet + backtank combo is specifically meant to let you
+     * breathe underwater, so it's allowed to protect in RED air too.
+     */
+    private boolean isProtectedViaBacktank(LivingEntity entity) {
+        if (!ModList.get().isLoaded("create")) {
+            return false;
         }
         try {
             java.util.List<ItemStack> backtanks = com.simibubi.create.content.equipment.armor.BacktankUtil
                     .getAllWithAir(entity);
             if (!backtanks.isEmpty()) {
-                if (entity.level().getGameTime() % 20 == 0) {
+                // Only the server drains the tank; the client just needs to know it protects.
+                if (!entity.level().isClientSide() && entity.level().getGameTime() % 20 == 0) {
                     com.simibubi.create.content.equipment.armor.BacktankUtil
                             .consumeAir(entity, backtanks.getFirst(), 1);
                 }
@@ -271,9 +275,6 @@ public enum AirQualityLevel implements StringRepresentable {
     public static AirQualityLevel getAirQualityFromBlock(BlockState blockState) {
         if (blockState.hasProperty(BlockStateProperties.LIT) && !blockState.getValue(BlockStateProperties.LIT)) {
             return null;
-        }
-        if (blockState.hasProperty(SafetyLanternBlock.AIR_QUALITY)) {
-            return blockState.getValue(SafetyLanternBlock.AIR_QUALITY);
         }
         for (AirQualityLevel airQualityLevel : AirQualityLevel.values()) {
             if (blockState.is(airQualityLevel.airProviders)) {

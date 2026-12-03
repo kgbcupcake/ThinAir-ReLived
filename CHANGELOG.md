@@ -7,11 +7,62 @@ This fork is maintained separately from [fuzs's original mod](https://github.com
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-## [1.0.7] - 2026/1-/29
+## [1.12] - Unreleased
 
 ### Fixed
+
+- Sealed Create Deep Seas compartments with a working oxygen diffuser had orange air instead of green. The diffuser check looked up chunks with world coordinates where the submarine's plot expects local ones, so it never found the diffuser ([#18](https://github.com/kgbcupcake/ThinAir-ReLived/issues/18))
+
+## [1.11] - 2026-11-28
+
+### Fixed
+
+- Severe server lag (TPS dropping to around 10) in areas with frequent block changes, most noticeable with Create Deep Seas installed. Every block change made the Safety Lantern refresh read every block in the chunk; it now only looks inside chunk sections that actually contain a Safety Lantern. The scan for air-provider blocks when a chunk loads skips empty sections the same way
+- Lighting a nether portal recorded every portal block at the position of the last one, so its green air bubble was centred on one corner of the portal instead of extending from each block. Each block is now tracked at its own position
+
+### Changed
+
+- Checking the air quality around an entity no longer copies each nearby chunk's list of air providers on every check, reducing the per-tick cost of breathing entities
+
+## [1.10] - 2026-11-24
+
+### Fixed
+
+- The air bubble meter flickering whenever you were in anything other than green air. The client always predicted vanilla breathing (a free refill every tick) for its own player and was then corrected by each server update; it now applies the same air quality rules as the server
+- Drowned attacks no longer remove air from targets with Water Breathing or Conduit Power. The lost air could not refill underwater while the effect was active, so repeated hits emptied the meter and caused drowning damage despite the effect
+- After respawning, the client could keep using the air quality from before death until the air around the player changed
+
+## [1.0.9] - 2026-11-16
+
+### Fixed
+
+- The orange Safety Lantern's item icon (inventory and in hand) still used the old texture in 1.0.8; only the placed block had been updated. It now uses Hudzy's orange texture as well
+
+### Credits
+
+- Thanks to **Hudzy** for the orange Safety Lantern block and item textures, and for reporting the air-provider bug fixed in 1.0.8 and testing the fix
+
+## [1.0.8] - 2026-11-16
+
+### Changed
+
+- New orange Safety Lantern block texture, made by Hudzy
+
+### Fixed
+
+- Air-provider blocks (including blocks added to the `*_air_providers` tags) having no effect in areas where Safety Lanterns had been placed on 1.0.7 or earlier. Those versions saved every Safety Lantern as an air provider of whatever colour it was showing, so a green lantern in the Overworld projected green air that beat every other provider nearby. Lanterns are no longer providers, but the saved entries were never removed; they are now cleaned up when a chunk loads and whenever the block at that position changes
+- Air-bubble chunk scanning and Safety Lantern refreshes were tracked by chunk position only, so chunks at the same coordinates in different dimensions could be mixed up (a scan or lantern refresh queued for one dimension being consumed by another). They are now tracked per dimension
+
+### Removed
+
+- The Curios "back" slot and the ability to wear Create backtanks in it. It let players wear a second, invisible backtank on top of the normal chest-slot one, and backtanks already have their own armor slot. The 1.0.7 release removed the code that registered the slot, but the slot was still added by the mod's Curios data files; those are now removed too ([#15](https://github.com/kgbcupcake/ThinAir-ReLived/issues/15))
+
+## [1.0.7] - 2026-10-29
+
+### Fixed
+
+- Crash that kicked players from the world with `Failed encoding custom payload thinair:chunk_air_quality` (`ConcurrentModificationException`). The chunk air-quality packet sent when a chunk loads held a live reference to the chunk's air-bubble map, which could change while the network thread was still encoding it; the packet now sends a snapshot ([#16](https://github.com/kgbcupcake/ThinAir-ReLived/issues/16))
+- The respirator can no longer be enchanted with Respiration. The enchantment had no effect when the respirator was worn in the Curios head slot ([#15](https://github.com/kgbcupcake/ThinAir-ReLived/issues/15))
 
 - Respirator air no longer gets stuck at the level it was when you put the respirator back on: it now actively refills the bubble meter while worn in non-RED air, spending durability in proportion to the bubbles actually restored rather than on a flat timer. Previously the respirator only paused air loss, so bubbles lost underwater (where the respirator doesn't help) could never climb back up while still below the orange/yellow air threshold, producing a discontinuity where air appeared to "reset" on every re-submerge ([#11](https://github.com/kgbcupcake/ThinAir-ReLived/issues/11))
 - Create backtanks once again protect without requiring the Diving Helmet to be worn, and work in RED (underwater) air as intended, reverting the `DivingHelmetItem.isWornBy` requirement added for [#3](https://github.com/kgbcupcake/ThinAir-ReLived/issues/3): that requirement didn't stop the backtank on/off toggle exploit (equip for an instant, drain fractions of a second of tank air, remove) since the exploit relies on the equipped-this-tick check itself, not on which item grants it. Going back to the simpler backtank-only check is less convenient to game but no more exploitable, per [#11](https://github.com/kgbcupcake/ThinAir-ReLived/issues/11#issuecomment-6157189059)
@@ -159,7 +210,10 @@ First release of the NeoForge 1.21.1 port by [Marie (kgbcupcake)](https://github
 
 - Bundled compatibility layers for Create and other mods (compatibility remains optional and separate, matching port goals)
 
-[Unreleased]: https://github.com/kgbcupcake/ThinAir-ReLived/compare/v1.0.4...HEAD
+[1.11]: https://github.com/kgbcupcake/ThinAir-ReLived/compare/v1.10...v1.11
+[1.10]: https://github.com/kgbcupcake/ThinAir-ReLived/compare/v1.0.7...v1.10
+[1.0.7]: https://github.com/kgbcupcake/ThinAir-ReLived/compare/v1.0.6...v1.0.7
+[1.0.6]: https://github.com/kgbcupcake/ThinAir-ReLived/compare/v1.0.4...v1.0.6
 [1.0.4]: https://github.com/kgbcupcake/ThinAir-ReLived/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/kgbcupcake/ThinAir-ReLived/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/kgbcupcake/ThinAir-ReLived/compare/v1.0.1...v1.0.2
